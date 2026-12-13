@@ -39,9 +39,35 @@ export default function App() {
         body: JSON.stringify({ destination, checkIn, checkOut, guests }),
         signal: controller.signal
       });
-      const body = await response.json();
+
+      let body: unknown;
+      try {
+        const responseText = await response.text();
+        body = responseText ? JSON.parse(responseText) : null;
+      } catch {
+        throw new Error(
+          response.ok
+            ? "The search service returned an invalid response."
+            : "The hotel search service is unavailable. Check that the API and Temporal server are running."
+        );
+      }
+
       if (!response.ok) {
-        throw new Error(body.error ?? "We couldn't complete your search.");
+        const message =
+          body !== null &&
+          typeof body === "object" &&
+          "error" in body &&
+          typeof body.error === "string"
+            ? body.error
+            : `Hotel search failed (HTTP ${response.status}).`;
+        throw new Error(message);
+      }
+      if (
+        body === null ||
+        typeof body !== "object" ||
+        !("bestOffer" in body)
+      ) {
+        throw new Error("The search service returned an invalid response.");
       }
       setResult(body as SearchResponse);
     } catch (searchError) {

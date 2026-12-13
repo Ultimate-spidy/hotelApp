@@ -52,7 +52,10 @@ function supplierEndpoint(supplier: "supplierA" | "supplierB") {
 }
 
 app.get("/health", (_req, res) => {
-  res.json({ status: "ok" });
+  res.status(temporalClient ? 200 : 503).json({
+    status: temporalClient ? "ok" : "degraded",
+    temporal: temporalClient ? "connected" : "disconnected"
+  });
 });
 
 app.get("/supplierA/hotels", supplierEndpoint("supplierA"));
@@ -121,19 +124,28 @@ app.post("/api/search-hotels", async (req, res) => {
 });
 
 async function start() {
-  const connection = await Connection.connect({
-    address: process.env.TEMPORAL_ADDRESS ?? "localhost:7233"
-  });
-  temporalClient = new Client({
-    connection,
-    namespace: process.env.TEMPORAL_NAMESPACE ?? "default"
-  });
   app.listen(port, () => {
     console.log(`Hotel search API listening on http://localhost:${port}`);
   });
+
+  try {
+    const connection = await Connection.connect({
+      address: process.env.TEMPORAL_ADDRESS ?? "localhost:7233"
+    });
+    temporalClient = new Client({
+      connection,
+      namespace: process.env.TEMPORAL_NAMESPACE ?? "default"
+    });
+    console.log("Connected to Temporal.");
+  } catch (error) {
+    console.error(
+      "Could not connect to Temporal. Search requests will return 503 until the API is restarted after Temporal is available.",
+      error
+    );
+  }
 }
 
 start().catch((error: unknown) => {
-  console.error("Could not start the API server. Is Temporal running?", error);
+  console.error("Could not start the API server.", error);
   process.exitCode = 1;
 });
